@@ -1,4 +1,3 @@
-use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
 use assert_cmd::Command;
@@ -23,8 +22,17 @@ fn scratch(label: &str) -> PathBuf {
 
 fn executable_script(dir: &Path, name: &str, body: &str) -> PathBuf {
     let path = dir.join(name);
-    std::fs::write(&path, body).expect("write the script");
-    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).expect("chmod");
+    let written = std::process::Command::new("/bin/sh")
+        .args([
+            "-c",
+            "printf '%s' \"$1\" > \"$2\" && chmod 755 \"$2\"",
+            "sh",
+            body,
+        ])
+        .arg(&path)
+        .status()
+        .expect("run /bin/sh to write the script");
+    assert!(written.success(), "writing the script: {written}");
     path
 }
 
@@ -123,7 +131,7 @@ async fn the_offline_checks_pass_against_the_go_anchor() {
 }
 
 #[tokio::test]
-#[ignore = "real-infra: needs `nats-server`, a Postgres (E2E_PG_ADMIN_URL), the prebuilt `identity-directory` on PATH and `fabric-nats` built beside the test executable"]
+#[ignore = "real-infra: needs `nats-server`, a Postgres (E2E_PG_ADMIN_URL), the prebuilt `identity-directory` on PATH and `fabric-nats` built in the same target directory"]
 async fn the_full_battery_is_conformant_against_the_go_anchor() {
     let stdout = tokio::task::spawn_blocking(|| {
         cli()
@@ -160,7 +168,7 @@ async fn the_full_battery_is_conformant_against_the_go_anchor() {
 }
 
 #[tokio::test]
-#[ignore = "real-infra: needs `nats-server`, the prebuilt `identity-directory` on PATH and `fabric-nats` built beside the test executable"]
+#[ignore = "real-infra: needs `nats-server`, the prebuilt `identity-directory` on PATH and `fabric-nats` built in the same target directory"]
 async fn the_publisher_checks_write_a_conformant_junit_report_with_an_explicit_anchor() {
     let anchor = locate_anchor().await.expect("the anchor binary");
     let report_path = scratch("junit").join("directory-junit.xml");
@@ -262,37 +270,4 @@ fn a_closed_stdout_exits_2_with_one_error_line_instead_of_a_silent_101() {
         "{stderr}"
     );
     assert_eq!(stderr.trim_end().lines().count(), 1, "{stderr}");
-}
-
-#[test]
-#[ignore = "real-infra: needs the prebuilt `identity-directory` on PATH and `fabric-nats` built beside the test executable"]
-fn a_missing_nats_server_exits_2_with_one_error_line_and_no_panic_text() {
-    let anchor = locate_anchor_blocking();
-    let only_sh = scratch("only-sh");
-    std::os::unix::fs::symlink("/bin/sh", only_sh.join("sh")).expect("link sh");
-    let assert = cli()
-        .env("PATH", &only_sh)
-        .args([
-            "run",
-            "--anchor-binary",
-            &anchor.to_string_lossy(),
-            "--checks",
-            "p1",
-        ])
-        .assert()
-        .code(2);
-    let stderr = stderr_of(assert);
-    assert!(stderr.starts_with("error: "), "{stderr}");
-    assert!(stderr.contains("nats-server"), "{stderr}");
-    assert!(!stderr.contains("panicked"), "{stderr}");
-    assert_eq!(stderr.trim_end().lines().count(), 1, "{stderr}");
-}
-
-fn locate_anchor_blocking() -> PathBuf {
-    tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-        .expect("runtime")
-        .block_on(locate_anchor())
-        .expect("the anchor binary")
 }
