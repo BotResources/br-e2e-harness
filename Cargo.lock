@@ -364,31 +364,6 @@ dependencies = [
 
 [[package]]
 name = "br-test-harness"
-version = "0.1.2"
-source = "git+https://github.com/BotResources/br-e2e-harness?tag=br-test-harness%2Fv0.1.2#b9105154ca4c6b8c3f8c09451a211f79ac548158"
-dependencies = [
- "async-nats",
- "br-core-auth",
- "br-core-directory",
- "br-core-integration",
- "br-scope-declaration-contract",
- "br-util-nats-fabric",
- "clap",
- "dotenvy",
- "futures-util",
- "percent-encoding",
- "serde",
- "serde_json",
- "tempfile",
- "thiserror",
- "tokio",
- "toml",
- "url",
- "uuid",
-]
-
-[[package]]
-name = "br-test-harness"
 version = "0.2.0"
 dependencies = [
  "async-nats",
@@ -611,7 +586,7 @@ version = "0.2.0"
 dependencies = [
  "async-trait",
  "br-core-directory",
- "br-test-harness 0.2.0",
+ "br-test-harness",
  "br-util-directory",
  "br-util-nats-fabric",
  "dotenvy",
@@ -646,7 +621,7 @@ dependencies = [
  "br-core-scope",
  "br-identity-domain",
  "br-scope-declaration-contract",
- "br-test-harness 0.2.0",
+ "br-test-harness",
  "br-util-nats-fabric",
  "chrono",
  "futures-util",
@@ -672,12 +647,12 @@ dependencies = [
 
 [[package]]
 name = "conformance-nats-fabric"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "async-trait",
  "br-core-directory",
  "br-core-integration",
- "br-test-harness 0.1.2",
+ "br-test-harness",
  "br-util-nats-fabric",
  "reqwest",
  "serde",
@@ -690,10 +665,10 @@ dependencies = [
 
 [[package]]
 name = "conformance-nats-fabric-cli"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "assert_cmd",
- "br-test-harness 0.1.2",
+ "br-test-harness",
  "clap",
  "conformance-nats-fabric",
  "serde",
@@ -707,7 +682,7 @@ version = "0.2.0"
 dependencies = [
  "base64",
  "br-core-auth",
- "br-test-harness 0.2.0",
+ "br-test-harness",
  "br-util-nats-fabric",
  "reqwest",
  "serde_json",
@@ -736,7 +711,7 @@ dependencies = [
  "br-core-integration",
  "br-core-scope",
  "br-scope-declaration-contract",
- "br-test-harness 0.2.0",
+ "br-test-harness",
  "br-util-nats-fabric",
  "chrono",
  "futures-util",
@@ -754,7 +729,7 @@ name = "conformance-scope-cli"
 version = "0.2.0"
 dependencies = [
  "assert_cmd",
- "br-test-harness 0.2.0",
+ "br-test-harness",
  "clap",
  "conformance-scope",
  "serde",
@@ -3063,7 +3038,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32497e9a4c7b38532efcdebeef879707aa9f794296a4f0244f6f69e9bc8574bd"
 dependencies = [
  "fastrand",
- "getrandom 0.4.2",
+ "getrandom 0.3.4",
  "once_cell",
  "rustix",
  "windows-sys 0.61.2",
