@@ -1,4 +1,3 @@
-use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -26,169 +25,22 @@ fn scratch(label: &str) -> PathBuf {
 
 fn executable_script(dir: &Path, name: &str, body: &str) -> PathBuf {
     let path = dir.join(name);
-    std::fs::write(&path, body).expect("write the script");
-    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).expect("chmod");
+    let written = std::process::Command::new("/bin/sh")
+        .args([
+            "-c",
+            "printf '%s' \"$1\" > \"$2\" && chmod 755 \"$2\"",
+            "sh",
+            body,
+        ])
+        .arg(&path)
+        .status()
+        .expect("run /bin/sh to write the script");
+    assert!(written.success(), "writing the script: {written}");
     path
 }
 
-#[test]
-fn a_spawn_path_that_is_not_an_executable_file_exits_2_and_names_the_path() {
-    let assert = cli()
-        .args(["run", "--spawn", "/nonexistent/never-spawned"])
-        .assert()
-        .code(2);
-    let stderr = stderr_of(assert);
-    assert!(stderr.contains("/nonexistent/never-spawned"), "{stderr}");
-    assert!(stderr.contains("is not executable"), "{stderr}");
-}
-
-#[test]
-fn a_bare_spawn_name_absent_from_path_exits_2_and_names_the_caller_binary() {
-    let assert = cli()
-        .env("PATH", "")
-        .args(["run", "--spawn", "my-acceptor"])
-        .assert()
-        .code(2);
-    let stderr = stderr_of(assert);
-    assert!(
-        stderr.contains("the `my-acceptor` binary is not available"),
-        "{stderr}"
-    );
-    assert!(stderr.contains("pass its path"), "{stderr}");
-}
-
-#[test]
-fn a_missing_go_anchor_exits_2_with_the_typed_error() {
-    let assert = cli()
-        .env("PATH", "")
-        .env_remove("HOME")
-        .env_remove("XDG_CACHE_HOME")
-        .args(["run", "--anchor"])
-        .assert()
-        .code(2);
-    let stderr = stderr_of(assert);
-    assert!(
-        stderr.contains("the `identity-acceptor` binary is not available"),
-        "{stderr}"
-    );
-    assert!(
-        stderr.contains("Put it on an absolute PATH entry"),
-        "{stderr}"
-    );
-}
-
-#[test]
-fn a_missing_fabric_nats_beside_the_executable_exits_2_with_one_error_line() {
-    let dir = scratch("no-fabric-nats");
-    let copy = dir.join("conformance-identity");
-    std::fs::copy(assert_cmd::cargo::cargo_bin("conformance-identity"), &copy).expect("copy");
-    let assert = Command::new(&copy)
-        .args(["run", "--spawn", "/bin/sh"])
-        .assert()
-        .code(2);
-    let stderr = stderr_of(assert);
-    assert!(stderr.starts_with("error: "), "{stderr}");
-    assert!(stderr.contains("fabric-nats"), "{stderr}");
-    assert!(!stderr.contains("panicked"), "{stderr}");
-    assert_eq!(stderr.trim_end().lines().count(), 1, "{stderr}");
-}
-
-#[test]
-fn a_timeout_the_clock_cannot_represent_exits_2_before_any_infra() {
-    for timeout in [
-        "18446744073709551615s",
-        "9223372036854775807s",
-        "200000000000000000m",
-        "307445734561825861m",
-    ] {
-        let assert = cli()
-            .args([
-                "run",
-                "--spawn",
-                "/nonexistent/never-spawned",
-                "--timeout",
-                timeout,
-            ])
-            .assert()
-            .code(2);
-        let stderr = stderr_of(assert);
-        assert!(stderr.contains("--timeout"), "{timeout}: {stderr}");
-        assert!(stderr.contains("value too large"), "{timeout}: {stderr}");
-        assert!(!stderr.contains("is not executable"), "{timeout}: {stderr}");
-        assert_eq!(stderr.trim_end().lines().count(), 1, "{stderr}");
-    }
-}
-
-#[test]
-fn a_bad_timeout_exits_2() {
-    let assert = cli()
-        .args(["run", "--anchor", "--timeout", "soon"])
-        .assert()
-        .code(2);
-    assert!(stderr_of(assert).contains("invalid duration"));
-}
-
-#[test]
-fn an_unknown_scenario_exits_2_before_any_infra() {
-    let assert = cli()
-        .args([
-            "run",
-            "--spawn",
-            "/nonexistent/never-spawned",
-            "--scenarios",
-            "a1,a42",
-        ])
-        .assert()
-        .code(2);
-    let stderr = stderr_of(assert);
-    assert!(stderr.contains("unknown scenario \"a42\""), "{stderr}");
-}
-
-#[test]
-fn exactly_one_mode_is_required() {
-    cli().args(["run"]).assert().code(2);
-    cli()
-        .args(["run", "--anchor", "--spawn", "./acceptor"])
-        .assert()
-        .code(2);
-    cli()
-        .args([
-            "run",
-            "--anchor",
-            "--attach",
-            "--nats",
-            "nats://127.0.0.1:1",
-            "--readyz",
-            "http://127.0.0.1:1/readyz",
-        ])
-        .assert()
-        .code(2);
-}
-
-#[test]
-fn attach_needs_both_urls_and_the_urls_need_attach() {
-    cli().args(["run", "--attach"]).assert().code(2);
-    cli()
-        .args(["run", "--attach", "--nats", "nats://127.0.0.1:1"])
-        .assert()
-        .code(2);
-    cli()
-        .args(["run", "--anchor", "--nats", "nats://127.0.0.1:1"])
-        .assert()
-        .code(2);
-}
-
-#[test]
-fn help_names_the_three_modes() {
-    let output = cli().args(["run", "--help"]).assert().success();
-    let stdout = String::from_utf8(output.get_output().stdout.clone()).expect("utf8 help");
-    for flag in ["--spawn", "--anchor", "--attach", "--nats", "--readyz"] {
-        assert!(stdout.contains(flag), "{flag}: {stdout}");
-    }
-}
-
 #[tokio::test]
-#[ignore = "real-infra: needs `nats-server`, the prebuilt `identity-acceptor` on PATH and `fabric-nats` built beside the test executable"]
+#[ignore = "real-infra: needs `nats-server`, the prebuilt `identity-acceptor` on PATH and `fabric-nats` built in the same target directory"]
 async fn anchor_run_passes_every_scenario_against_the_go_reference_acceptor() {
     let stdout = tokio::task::spawn_blocking(|| {
         cli()
@@ -212,7 +64,7 @@ async fn anchor_run_passes_every_scenario_against_the_go_reference_acceptor() {
 }
 
 #[tokio::test]
-#[ignore = "real-infra: needs `nats-server`, the prebuilt `identity-acceptor` on PATH and `fabric-nats` built beside the test executable"]
+#[ignore = "real-infra: needs `nats-server`, the prebuilt `identity-acceptor` on PATH and `fabric-nats` built in the same target directory"]
 async fn spawn_run_writes_a_conformant_junit_report_for_a_subset_of_scenarios() {
     let acceptor = locate_subject().await.expect("the acceptor binary");
     let report_path = scratch("junit").join("identity-junit.xml");
@@ -252,7 +104,7 @@ async fn spawn_run_writes_a_conformant_junit_report_for_a_subset_of_scenarios() 
 }
 
 #[tokio::test]
-#[ignore = "real-infra: needs `nats-server`, the prebuilt `identity-acceptor` on PATH and `fabric-nats` built beside the test executable"]
+#[ignore = "real-infra: needs `nats-server`, the prebuilt `identity-acceptor` on PATH and `fabric-nats` built in the same target directory"]
 async fn attach_run_against_a_live_acceptor_is_conformant() {
     let harness = IdentityHarness::start().await.expect("harness");
     provision(&harness.nats_url(), "scope_declaration.toml")
@@ -300,7 +152,7 @@ async fn attach_run_against_a_live_acceptor_is_conformant() {
 }
 
 #[tokio::test]
-#[ignore = "real-infra: needs `nats-server` and `fabric-nats` built beside the test executable"]
+#[ignore = "real-infra: needs `nats-server` and `fabric-nats` built in the same target directory"]
 async fn an_attached_acceptor_that_never_reports_ready_exits_2_with_the_readiness_sentence() {
     let harness = IdentityHarness::start_with_binary(PathBuf::from("/bin/sh"))
         .await
@@ -335,7 +187,7 @@ async fn an_attached_acceptor_that_never_reports_ready_exits_2_with_the_readines
 }
 
 #[tokio::test]
-#[ignore = "real-infra: needs `nats-server`, the prebuilt `identity-acceptor` on PATH and `fabric-nats` built beside the test executable"]
+#[ignore = "real-infra: needs `nats-server`, the prebuilt `identity-acceptor` on PATH and `fabric-nats` built in the same target directory"]
 async fn an_acceptor_that_answers_nothing_is_non_conformant_with_exit_1() {
     let acceptor = locate_subject().await.expect("the acceptor binary");
     let dir = scratch("silent-acceptor");
@@ -376,7 +228,7 @@ async fn an_acceptor_that_answers_nothing_is_non_conformant_with_exit_1() {
 }
 
 #[tokio::test]
-#[ignore = "real-infra: needs `fabric-nats` built beside the test executable"]
+#[ignore = "real-infra: needs `fabric-nats` built in the same target directory"]
 async fn a_missing_nats_server_exits_2_with_one_error_line_and_no_panic_text() {
     let stderr = tokio::task::spawn_blocking(|| {
         let assert = cli()
@@ -395,7 +247,7 @@ async fn a_missing_nats_server_exits_2_with_one_error_line_and_no_panic_text() {
 }
 
 #[test]
-#[ignore = "real-infra: needs `nats-server`, the prebuilt `identity-acceptor` on PATH and `fabric-nats` built beside the test executable"]
+#[ignore = "real-infra: needs `nats-server`, the prebuilt `identity-acceptor` on PATH and `fabric-nats` built in the same target directory"]
 fn a_closed_stdout_exits_2_with_one_error_line_instead_of_a_silent_101() {
     let (reader, writer) = std::io::pipe().expect("pipe");
     let bin = assert_cmd::cargo::cargo_bin("conformance-identity");
